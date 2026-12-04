@@ -9,6 +9,8 @@ def increase_product_stock(product_id, quantity):
     quantity = validate_restock_quantity(quantity)
 
     connection = get_connection()
+    if connection is None:
+        raise ConnectionError("Database connection failed.")
     cursor = None
 
     try:
@@ -41,4 +43,3 @@ def increase_product_stock(product_id, quantity):
             cursor.close()
 
         connection.close()
-
