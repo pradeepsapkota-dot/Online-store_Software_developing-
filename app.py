@@ -17,11 +17,35 @@ from order_operations import (
     record_payment,
     get_all_customers
 )
+from auth import check_login
+from stock_operations import increase_product_stock
 
 STATUS_LIST = ["Pending", "Processing", "Shipped", "Delivered"]
 PAYMENT_METHODS = ["Cash", "Card", "Online"]
 
 st.set_page_config(page_title="Online Store", layout="centered")
+
+
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+
+if not st.session_state.logged_in:
+    st.title("🔒 Admin Login")
+
+    with st.form("login_form"):
+        username = st.text_input("Username")
+        password = st.text_input("Password", type="password")
+        login = st.form_submit_button("Log in")
+
+    if login:
+        if check_login(username, password):
+            st.session_state.logged_in = True
+            st.session_state.username = username.strip()
+            st.rerun()
+        else:
+            st.error("Wrong username or password.")
+
+    st.stop()  # this line block other line to run. If logged in is not valid
 
 if "cart" not in st.session_state:
     # list of (product_id, name, price, qty)
@@ -30,16 +54,21 @@ if "cart" not in st.session_state:
 # ====================== SIDEBAR MENU ======================
 st.sidebar.title("🛒 Online Store")
 menu = st.sidebar.radio("Menu", ["Products", "Orders"])
+st.sidebar.write(f"Logged in as **{st.session_state.username}**")
+if st.sidebar.button("Log out"):
+    st.session_state.clear()
+    st.rerun()
 
 
 # ====================== PRODUCTS PAGE ======================
 def products_page():
     st.title("Products")
 
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5 = st.tabs([
         "All Products",
         "Search Products",
         "Add Product",
+        "Restock Product",
         "Delete Product"
     ])
 
@@ -65,12 +94,13 @@ def products_page():
                 st.warning("Low stock products: " +
                            ",".join(low_stock_products))
             table_data = [{
+                "No.": i,
                 "ID": p[0],
                 "Name": p[1],
                 "Category": p[2],
                 "Price": f"€{float(p[3]):.2f}",
                 "Stock": p[4]
-            } for p in products]
+            } for i, p in enumerate(products, start=1)]
 
             st.dataframe(table_data, width="stretch", hide_index=True)
         else:
@@ -152,8 +182,45 @@ def products_page():
                         st.rerun()
                     else:
                         st.error(message)
-    # ---------- Delete product ----------
+
+    # ---------- Restock product ----------
     with tab4:
+        st.subheader("Restock Product")
+
+        products, error = get_all_products()
+
+        if error:
+            st.error(error)
+        elif products:
+            product_options = {
+                f"ID {p[0]} - {p[1]} (Stock: {p[4]})": p[0]
+                for p in products
+            }
+
+            selected = st.selectbox(
+                "Select product to restock", list(product_options.keys()),
+                key="restock_product")
+            quantity = st.number_input(
+                "Units to add", min_value=1, value=10, step=1,
+                key="restock_quantity")
+
+            if st.button("Add Stock"):
+                product_id = product_options[selected]
+                try:
+                    increase_product_stock(product_id, int(quantity))
+                    st.success(f"Added {int(quantity)} units.")
+                    time.sleep(1)
+                    st.rerun()
+                except ValueError as e:
+                    st.error(str(e))       # our own messages, safe to show
+                except Exception as e:
+                    print(f"Restock error: {e}")   # details for developers
+                    st.error("Stock could not be updated. Please try again.")
+        else:
+            st.info("No products available to restock.")
+
+    # ---------- Delete product ----------
+    with tab5:
         st.subheader("Delete Product")
         st.warning("This action cannot be undone.")
 
