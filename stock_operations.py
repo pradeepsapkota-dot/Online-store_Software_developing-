@@ -1,3 +1,4 @@
+
 from database import get_connection
 from validation import validate_product_id, validate_restock_quantity
 
@@ -9,8 +10,6 @@ def increase_product_stock(product_id, quantity):
     quantity = validate_restock_quantity(quantity)
 
     connection = get_connection()
-    if connection is None:
-        raise ConnectionError("Database connection failed.")
     cursor = None
 
     try:
@@ -30,13 +29,11 @@ def increase_product_stock(product_id, quantity):
             raise ValueError("Product not found. Stock was not changed.")
 
         connection.commit()
+        return True
 
     except Exception:
         connection.rollback()
         raise
-
-    else:
-        return True
 
     finally:
         if cursor:
