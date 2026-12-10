@@ -2,82 +2,87 @@ import hashlib
 import hmac
 import secrets
 
-from mysql.connector import Error
-
 from database import get_connection
 
-ITERATIONS = 600_000   # "computational work" - makes guessing slow
+ROUNDS = 600_000
+MIN_PASSWORD_LENGTH = 8
 
+
+# Passwords are saved as "salt$hash", never the real password.
+# pin_security.py uses these two functions for the PIN too.
 
 def hash_password(password):
-    """Turn a password into 'salt$hash' for storing in the database."""
-    salt = secrets.token_hex(16)            # random salt, different every time
-    hashed = hashlib.pbkdf2_hmac(
-        "sha256", password.encode(), bytes.fromhex(salt), ITERATIONS).hex()
-    return f"{salt}${hashed}"
+    salt = secrets.token_hex(16)  # random for every password
+    hashed = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), ROUNDS)
+    return salt + "$" + hashed.hex()
 
 
-def verify_password(password, stored):
-    """Check a typed password against the stored 'salt$hash'."""
-    salt, hashed = stored.split("$")
-    new_hash = hashlib.pbkdf2_hmac(
-        "sha256", password.encode(), bytes.fromhex(salt), ITERATIONS).hex()
-    return hmac.compare_digest(new_hash, hashed)
+def verify_password(password, saved):
+    if not isinstance(saved, str) or saved.count("$") != 1:
+        return False
+
+    salt, saved_hash = saved.split("$")
+    try:
+        new_hash = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), ROUNDS)
+    except ValueError:
+        return False
+
+    return hmac.compare_digest(new_hash.hex(), saved_hash)
 
 
 def check_login(username, password):
-    """Return True if username and password are correct."""
-    if not username or not password:
+    if not isinstance(username, str) or not isinstance(password, str):
+        return False
+    if username.strip() == "" or password == "":
         return False
 
     connection = get_connection()
-    if connection is None:
-        return False
+    cursor = connection.cursor()
 
-    cursor = None
     try:
-        cursor = connection.cursor()
         cursor.execute(
             "SELECT PasswordHash FROM Admin WHERE Username = %s",
             (username.strip(),)
         )
         row = cursor.fetchone()
+
         if row is None:
             return False
+
         return verify_password(password, row[0])
 
-    except Error as e:
-        print(f"Login error: {e}")       # details for you, not the user
-        return False
-
     finally:
-        if cursor is not None:
-            cursor.close()
+        cursor.close()
         connection.close()
 
 
 def create_admin(username, password):
-    """Add a new admin with a hashed password."""
-    connection = get_connection()
-    if connection is None:
-        return False
+    if not isinstance(username, str) or username.strip() == "":
+        raise ValueError("Username cannot be empty.")
+    if not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH:
+        raise ValueError("Password must be at least 8 characters.")
 
-    cursor = None
+    username = username.strip()
+
+    connection = get_connection()
+    cursor = connection.cursor()
+
     try:
-        cursor = connection.cursor()
+        cursor.execute("SELECT AdminID FROM Admin WHERE Username = %s", (username,))
+        if cursor.fetchone() is not None:
+            raise ValueError("That username is already taken.")
+
         cursor.execute(
             "INSERT INTO Admin (Username, PasswordHash) VALUES (%s, %s)",
-            (username.strip(), hash_password(password))
+            (username, hash_password(password))
         )
         connection.commit()
         return True
 
-    except Error as e:
-        print(f"Error creating admin: {e}")
+    except Exception:
         connection.rollback()
-        return False
+        raise
 
     finally:
-        if cursor is not None:
-            cursor.close()
+        cursor.close()
         connection.close()
