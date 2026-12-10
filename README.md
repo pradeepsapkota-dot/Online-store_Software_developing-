@@ -2,19 +2,21 @@
 
 ## 1. Project Overview
 
-The Online Store Management System is a Python application developed to help store administrators manage products, stock, customers, orders and payments.
+The Online Store Management System is a Python application that helps store administrators manage products, stock, customers, orders and payments.
 
 The application uses Streamlit for its user interface and MySQL for database management.
 
 ## 2. Main Features
 
-- **Product Management:** View, search, add and delete products.
-- **Stock Management:** Increase stock quantities for existing products.
-- **Order Management:** Create orders, view order details, update order status and delete eligible unpaid orders.
-- **Payment Management:** Record payments and view payment details.
-- **Data Validation:** Validate user input before processing operations.
-- **Database Transactions:** Use commit and rollback to maintain database consistency.
-- **Error Handling:** Handle database and application errors.
+- **Admin Login:** Only logged-in administrators can use the application. Passwords are stored as salted hashes, never as plain text.
+- **Product Management:** View products (with a category filter and a low-stock warning), search, add, edit (click a product row) and delete products.
+- **Edit PIN:** Product edits must be confirmed with a four-digit PIN, stored as a salted hash.
+- **Stock Management:** Restock existing products.
+- **Order Management:** Create orders, view order details, move orders to the next status (Pending → Processing → Shipped → Delivered) and delete unpaid Pending or Processing orders. Deleting an order puts its products back in stock.
+- **Payment Management:** Record payments (Cash, Card, Bank Transfer, Online) and view payment details.
+- **Data Validation:** All input is checked before it reaches the database.
+- **Database Transactions:** Commit and rollback keep the database consistent.
+- **Error Handling:** Users see simple messages; technical details are logged for developers.
 
 ## 3. Technologies Used
 
@@ -24,42 +26,40 @@ The application uses Streamlit for its user interface and MySQL for database man
 - MySQL Connector/Python
 - Python-dotenv
 - Pytest
-- Ruff
 - Git and GitHub
 
 ## 4. Project Structure
 
 ```text
-python_mysql/
+Online-store_Software_developing-/
 │
+├── .streamlit/
+│   └── config.toml        # keeps the app in light mode (orange theme)
 ├── ApplicationScreenshots/
-│
+├── assets/
+│   ├── softech_logo.webp
+│   └── theme.css
 ├── Database/
 │   └── Ecommerce.sql
-│
 ├── ProjectDocumentation/
-│   ├── Daily Progress.md
-│   ├── Project Plan.md
-│   ├── Week 1 Detailed Progress Report.md
-│   ├── Week 2 Detailed Progress Report.md
-│   ├── Week 3 Detailed Progress Report.md
-│   ├── Week 4 Detailed Progress Report.md
-│   ├── Week 5 Detailed Progress Report.md
-│   └── Week 6 Detailed Progress Report.md
 │
 ├── tests/
+│   ├── test_auth.py
 │   ├── test_order_operations.py
+│   ├── test_pin_security.py
 │   ├── test_product_operations.py
 │   ├── test_stock_operations.py
 │   └── test_validation.py
 │
-├── app.py
-├── database.py
-├── main.py
-├── order_operations.py
-├── product_operations.py
-├── stock_operations.py
-├── validation.py
+├── app.py                  # Streamlit user interface only
+├── auth.py                 # Admin login (password hashing)
+├── create_admin.py         # Run once to create an admin account
+├── database.py             # Database connection (reads .env)
+├── order_operations.py     # Orders, customers and payments
+├── pin_security.py         # Product edit PIN
+├── product_operations.py   # Products and categories
+├── stock_operations.py     # Restocking
+├── validation.py           # Input validation and allowed values
 ├── requirements.txt
 ├── README.md
 └── .gitignore
@@ -92,50 +92,69 @@ Activate it using PowerShell:
 ### Step 3: Install dependencies
 
 ```powershell
-pip install -r requirements.txt
+pip install -r requirement.txt
 ```
 
-### Step 4: Configure the database
+### Step 4: Create the database
 
-The application connects to the `ecommerce_storedb` MySQL database.
+1. Open MySQL Workbench.
+2. Open `Database/Ecommerce.sql`.
+3. Run the whole script. It creates the `ecommerce_storeDB` database, its tables and sample data.
 
-The database must contain these five tables:
+The database contains seven tables:
 
-- **customer:** Stores customer information.
-- **product:** Stores product details and stock quantities.
-- **orders:** Stores customer orders and their status.
-- **orderitem:** Stores products and quantities included in each order.
-- **payment:** Stores payment information.
+- **Customer:** Customer information.
+- **Product:** Product details and stock quantities.
+- **orders:** Customer orders and their status.
+- **OrderItem:** Products and quantities in each order.
+- **Payment:** Payment information.
+- **Admin:** Administrator usernames and hashed passwords.
+- **app_settings:** The hashed product-edit PIN.
 
-**Database setup note:** The current `Database/Ecommerce.sql` script has not yet been verified as compatible with the live application schema. It should be updated and tested before being used to create a fresh database.
+### Step 5: Configure the database connection
 
-### Step 5: Configure the database password
-
-Create a `.env` file in the project root directory.
-
-Add:
+Create a `.env` file in the project root directory:
 
 ```env
-MYSQL_PASSWORD=your_mysql_password
+MySQL_HOST=localhost
+MySQL_USER=root
+MySQL_PASSWORD=your_mysql_password
+MySQL_DATABASE=ecommerce_storeDB
 ```
 
-Replace the example value with your own MySQL password.
+Replace `your_mysql_password` with your own MySQL password.
 
-Keep `.env` private and do not upload it to GitHub.
+Keep `.env` private and do not upload it to GitHub. It is already listed in `.gitignore`.
+
+### Step 6: Create an admin account
+
+Run this once:
+
+```powershell
+python create_admin.py
+```
+
+Enter a username and a password (at least 8 characters). The password is hidden while you type.
 
 ## 6. Run the Application
 
-With the virtual environment activated, execute:
+With the virtual environment activated, run:
 
 ```powershell
 python -m streamlit run app.py
 ```
 
-Streamlit will open the application in your web browser.
+Streamlit opens the application in your web browser. Log in with the admin account from Step 6.
+
+Before you can edit products, set your four-digit PIN in **Products → Edit PIN**.
+
+## How the Code Is Organised
+
+- `app.py` only shows screens. It never talks to the database directly.
+- Every database function follows the same steps: check the input, connect, run the SQL with `%s` placeholders, `commit()` or `rollback()`, and always close the connection.
+- If something is wrong, the functions raise `ValueError` with a clear message. `app.py` catches it in `safe_call()` and shows it to the user. Real database errors are written to the terminal for developers, and the user sees a simple message.
 
 ## 7. Run Tests
-
-To run the automated tests:
 
 ```powershell
 python -m pytest -v
@@ -143,19 +162,9 @@ python -m pytest -v
 
 The latest verified test result is:
 
-**108 passed**
+**234 passed**
 
-The tests cover order operations, product operations, stock management, input validation and database error handling.
-
-To check code quality using Ruff:
-
-```powershell
-ruff check .
-```
-
-Latest verified result:
-
-**All checks passed!**
+The tests cover admin login, the edit PIN, product operations, order operations, stock management and input validation, including invalid input, SQL injection attempts and database errors. They use mocked database connections, so MySQL does not need to be running.
 
 ## 8. Project Documentation
 
