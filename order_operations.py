@@ -1,87 +1,52 @@
 
-from decimal import Decimal, InvalidOperation
-
-from mysql.connector import Error
+from decimal import Decimal
 
 from database import get_connection
+from validation import validate_order, validate_order_status, validate_payment
 
-
-VALID_ORDER_STATUSES = {
-    "Pending",
-    "Processing",
-    "Shipped",
-    "Delivered"
+# Allowed order status progression.
+ALLOWED_STATUS_TRANSITIONS = {
+    "Pending": "Processing",
+    "Processing": "Shipped",
+    "Shipped": "Delivered",
+    "Delivered": None
 }
-
-VALID_PAYMENT_METHODS = {
-    "Cash",
-    "Card",
-    "Online"
-}
-
-
-def close_connection(connection, cursor=None):
-    """Close the cursor and database connection safely."""
-    if cursor is not None:
-        cursor.close()
-
-    if connection is not None:
-        connection.close()
 
 
 def create_order(customer_id, items):
-    """Create a new customer order and update product stock."""
+    """Create an order only when all requested products are available."""
+
+    customer_id, items = validate_order(customer_id, items)
+
+    combined_items = {}
+
+    for product_id, quantity in items:
+        combined_items[product_id] = (
+            combined_items.get(product_id, 0) + quantity
+        )
+
     connection = get_connection()
-
-    if connection is None:
-        return None
-
     cursor = None
 
     try:
-        cursor = connection.cursor()
         connection.start_transaction()
+        cursor = connection.cursor()
 
-        if not items:
-            connection.rollback()
-            return None
-
-        # Check whether the customer exists.
         cursor.execute(
-            "SELECT CustomerID FROM Customer WHERE CustomerID = %s",
+            """
+            SELECT CustomerID
+            FROM customer
+            WHERE CustomerID = %s
+            """,
             (customer_id,)
         )
 
-        customer = cursor.fetchone()
+        if cursor.fetchone() is None:
+            raise ValueError("Customer not found.")
 
-        if customer is None:
-            connection.rollback()
-            return None
+        product_details = {}
 
-        # Combine duplicate products into one order item.
-        product_quantities = {}
-
-        for product_id, quantity in items:
-            if (
-                not isinstance(product_id, int)
-                or isinstance(product_id, bool)
-                or not isinstance(quantity, int)
-                or isinstance(quantity, bool)
-                or product_id <= 0
-                or quantity <= 0
-            ):
-                connection.rollback()
-                return None
-
-            product_quantities[product_id] = (
-                product_quantities.get(product_id, 0) + quantity
-            )
-
-        order_items = []
-        total_amount = Decimal("0.00")
-
-        # Check product prices and available stock.
-        for product_id, quantity in product_quantities.items():
+        for product_id, quantity in sorted(combined_items.items()):
 
             cursor.execute(
                 """
@@ -96,82 +61,106 @@ def create_order(customer_id, items):
             product = cursor.fetchone()
 
             if product is None:
-                connection.rollback()
-                return None
+                raise ValueError(
+                    f"Product ID {product_id} was not found."
+                )
 
             price = Decimal(str(product[0]))
-            stock = product[1]
+            available_stock = product[1]
 
-            if quantity > stock:
-                connection.rollback()
-                return None
+            if quantity > available_stock:
+                raise ValueError(
+                    f"Insufficient stock for product ID {product_id}. "
+                    f"Requested: {quantity}. "
+                    f"Available: {available_stock}."
+                )
 
-            subtotal = price * quantity
-            total_amount += subtotal
+            product_details[product_id] = {
+                "price": price,
+                "quantity": quantity
+            }
 
-            order_items.append(
-                (product_id, quantity, price)
-            )
-
-        # Create the order.
         cursor.execute(
             """
-            INSERT INTO `Order`
+            INSERT INTO orders
             (CustomerID, OrderStatus, TotalAmount)
             VALUES (%s, %s, %s)
             """,
-            (customer_id, "Pending", total_amount)
+            (customer_id, "Pending", Decimal("0.00"))
         )
 
         order_id = cursor.lastrowid
+        total_amount = Decimal("0.00")
 
-        # Add products to the OrderItem table.
-        for product_id, quantity, price in order_items:
+        for product_id, details in product_details.items():
+
+            price = details["price"]
+            quantity = details["quantity"]
 
             cursor.execute(
                 """
-                INSERT INTO OrderItem
+                INSERT INTO orderitem
                 (OrderID, ProductID, Quantity, UnitPrice)
                 VALUES (%s, %s, %s, %s)
                 """,
                 (order_id, product_id, quantity, price)
             )
 
-            # Reduce available product stock.
             cursor.execute(
                 """
                 UPDATE Product
                 SET StockQuantity = StockQuantity - %s
                 WHERE ProductID = %s
+                  AND StockQuantity >= %s
                 """,
-                (quantity, product_id)
+                (quantity, product_id, quantity)
             )
 
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    f"Stock changed while creating the order "
+                    f"for product ID {product_id}. "
+                    "Please try again."
+                )
+
+            total_amount += price * quantity
+
+        cursor.execute(
+            """
+            UPDATE orders
+            SET TotalAmount = %s
+            WHERE OrderID = %s
+            """,
+            (total_amount, order_id)
+        )
+
         connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    else:
         return order_id
 
-    except (Error, InvalidOperation, ValueError, TypeError) as e:
-        print(f"Error creating order: {e}")
-        connection.rollback()
-        return None
-
     finally:
-        close_connection(connection, cursor)
+        if cursor:
+            cursor.close()
+
+        connection.close()
 
 
 def get_all_orders():
-    """Get all orders with customer information."""
+    """Return all orders with customer information."""
+
     connection = get_connection()
-
-    if connection is None:
-        return None
-
     cursor = None
 
     try:
         cursor = connection.cursor()
 
-        query = """
+        cursor.execute(
+            """
             SELECT
                 o.OrderID,
                 o.CustomerID,
@@ -180,172 +169,76 @@ def get_all_orders():
                 o.OrderDate,
                 o.OrderStatus,
                 o.TotalAmount
-            FROM `Order` o
-            JOIN Customer c
-                ON o.CustomerID = c.CustomerID
+            FROM orders o
+            JOIN customer c ON o.CustomerID = c.CustomerID
             ORDER BY o.OrderID
-        """
+            """
+        )
 
-        cursor.execute(query)
-        orders = cursor.fetchall()
-
-        return orders
-
-    except Error as e:
-        print(f"Error getting orders: {e}")
-        return None
+        return cursor.fetchall()
 
     finally:
-        close_connection(connection, cursor)
+        if cursor:
+            cursor.close()
+
+        connection.close()
 
 
 def get_order_details(order_id):
-    """Get complete details of one order."""
+    """Return the main details of one order."""
+
+    if type(order_id) is not int or order_id <= 0:
+        raise ValueError("Order ID must be a positive whole number.")
+
     connection = get_connection()
-
-    if connection is None:
-        return None
-
     cursor = None
 
     try:
         cursor = connection.cursor()
 
-        # Get order and customer details.
         cursor.execute(
             """
             SELECT
-                o.OrderID,
-                o.CustomerID,
-                c.FirstName,
-                c.LastName,
-                o.OrderDate,
-                o.OrderStatus,
-                o.TotalAmount
-            FROM `Order` o
-            JOIN Customer c
-                ON o.CustomerID = c.CustomerID
-            WHERE o.OrderID = %s
-            """,
-            (order_id,)
-        )
-
-        order = cursor.fetchone()
-
-        if order is None:
-            return None
-
-        # Get products included in the order.
-        cursor.execute(
-            """
-            SELECT
-                oi.OrderItem_ID,
-                oi.ProductID,
-                p.Name,
-                oi.Quantity,
-                oi.UnitPrice
-            FROM OrderItem oi
-            JOIN Product p
-                ON oi.ProductID = p.ProductID
-            WHERE oi.OrderID = %s
-            """,
-            (order_id,)
-        )
-
-        items = cursor.fetchall()
-
-        # Get payment information.
-        cursor.execute(
-            """
-            SELECT
-                PaymentID,
-                Amount,
-                Method,
-                PaymentDate,
-                PaymentStatus
-            FROM Payment
+                OrderID,
+                CustomerID,
+                OrderDate,
+                OrderStatus,
+                TotalAmount
+            FROM orders
             WHERE OrderID = %s
             """,
             (order_id,)
         )
 
-        payment = cursor.fetchone()
-
-        return {
-            "order": order,
-            "items": items,
-            "payment": payment
-        }
-
-    except Error as e:
-        print(f"Error getting order details: {e}")
-        return None
+        return cursor.fetchone()
 
     finally:
-        close_connection(connection, cursor)
+        if cursor:
+            cursor.close()
+
+        connection.close()
 
 
-def update_order_status(order_id, new_status):
-    """Update the status of an existing order."""
-    if new_status not in VALID_ORDER_STATUSES:
-        return False
+def delete_order(order_id):
+    """
+    Delete an unpaid Pending or Processing order
+    and restore its product stock in one transaction.
+    """
+
+    if type(order_id) is not int or order_id <= 0:
+        raise ValueError("Order ID must be a positive whole number.")
 
     connection = get_connection()
-
-    if connection is None:
-        return False
-
     cursor = None
 
     try:
-        cursor = connection.cursor()
-
-        cursor.execute(
-            """
-            UPDATE `Order`
-            SET OrderStatus = %s
-            WHERE OrderID = %s
-            """,
-            (new_status, order_id)
-        )
-
-        if cursor.rowcount == 0:
-            connection.rollback()
-            return False
-
-        connection.commit()
-        return True
-
-    except Error as e:
-        print(f"Error updating order status: {e}")
-        connection.rollback()
-        return False
-
-    finally:
-        close_connection(connection, cursor)
-
-
-def record_payment(order_id, method):
-    """Record payment for an order and update its status."""
-    if method not in VALID_PAYMENT_METHODS:
-        return False
-
-    connection = get_connection()
-
-    if connection is None:
-        return False
-
-    cursor = None
-
-    try:
-        cursor = connection.cursor()
         connection.start_transaction()
+        cursor = connection.cursor()
 
-        # Get the order amount and status.
         cursor.execute(
             """
-            SELECT TotalAmount, OrderStatus
-            FROM `Order`
+            SELECT OrderStatus
+            FROM orders
             WHERE OrderID = %s
             FOR UPDATE
             """,
@@ -355,84 +248,253 @@ def record_payment(order_id, method):
         order = cursor.fetchone()
 
         if order is None:
-            connection.rollback()
-            return False
+            raise ValueError("Order not found.")
 
-        amount = order[0]
-        order_status = order[1]
+        order_status = order[0]
 
-        # Check whether payment has already been recorded.
+        if order_status not in ("Pending", "Processing"):
+            raise ValueError(
+                "Only Pending or Processing orders can be deleted. "
+                "Shipped and Delivered orders cannot be deleted."
+            )
+
         cursor.execute(
             """
             SELECT PaymentID
-            FROM Payment
+            FROM payment
             WHERE OrderID = %s
             """,
             (order_id,)
         )
 
-        existing_payment = cursor.fetchone()
+        if cursor.fetchone() is not None:
+            raise ValueError(
+                "This order has a recorded payment and cannot be deleted."
+            )
 
-        if existing_payment is not None:
-            connection.rollback()
-            return False
-
-        # Insert the payment.
         cursor.execute(
             """
-            INSERT INTO Payment
-            (OrderID, Amount, Method, PaymentStatus)
-            VALUES (%s, %s, %s, %s)
+            SELECT ProductID, Quantity
+            FROM orderitem
+            WHERE OrderID = %s
+            FOR UPDATE
             """,
-            (order_id, amount, method, "Completed")
+            (order_id,)
         )
 
-        # Change Pending orders to Processing.
-        if order_status == "Pending":
+        order_items = cursor.fetchall()
+
+        if not order_items:
+            raise ValueError(
+                "This order has no products and cannot be deleted."
+            )
+
+        for product_id, quantity in order_items:
+
             cursor.execute(
                 """
-                UPDATE `Order`
+                UPDATE Product
+                SET StockQuantity = StockQuantity + %s
+                WHERE ProductID = %s
+                """,
+                (quantity, product_id)
+            )
+
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    f"Could not restore stock for product ID {product_id}."
+                )
+
+        cursor.execute(
+            """
+            DELETE FROM orderitem
+            WHERE OrderID = %s
+            """,
+            (order_id,)
+        )
+
+        cursor.execute(
+            """
+            DELETE FROM orders
+            WHERE OrderID = %s
+            """,
+            (order_id,)
+        )
+
+        if cursor.rowcount != 1:
+            raise ValueError("The order could not be deleted.")
+
+        connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    else:
+        return True
+
+    finally:
+        if cursor:
+            cursor.close()
+
+        connection.close()
+
+
+def update_order_status(order_id, status):
+    """Update an order only to its next permitted status."""
+
+    if type(order_id) is not int or order_id <= 0:
+        raise ValueError("Order ID must be a positive whole number.")
+
+    status = validate_order_status(status)
+
+    connection = get_connection()
+    cursor = None
+
+    try:
+        connection.start_transaction()
+        cursor = connection.cursor()
+
+        # Lock the order while checking and changing its status.
+        cursor.execute(
+            """
+            SELECT OrderStatus
+            FROM orders
+            WHERE OrderID = %s
+            FOR UPDATE
+            """,
+            (order_id,)
+        )
+
+        order = cursor.fetchone()
+
+        if order is None:
+            raise ValueError("Order not found.")
+
+        current_status = order[0]
+
+        if current_status == status:
+            raise ValueError(
+                f"The order is already {current_status}."
+            )
+
+        allowed_next_status = ALLOWED_STATUS_TRANSITIONS.get(
+            current_status
+        )
+
+        if status != allowed_next_status:
+
+            if allowed_next_status is None:
+                raise ValueError(
+                    "A Delivered order cannot move to another status."
+                )
+
+            raise ValueError(
+                f"Invalid status change. An order with status "
+                f"{current_status} can only move to "
+                f"{allowed_next_status}."
+            )
+
+        cursor.execute(
+            """
+            UPDATE orders
+            SET OrderStatus = %s
+            WHERE OrderID = %s
+            """,
+            (status, order_id)
+        )
+
+        connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    else:
+        return True
+
+    finally:
+        if cursor:
+            cursor.close()
+
+        connection.close()
+
+
+def record_payment(order_id, method):
+    """Record one full payment and update Pending orders to Processing."""
+
+    order_id, method = validate_payment(order_id, method)
+
+    connection = get_connection()
+    cursor = None
+
+    try:
+        connection.start_transaction()
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT TotalAmount, OrderStatus
+            FROM orders
+            WHERE OrderID = %s
+            FOR UPDATE
+            """,
+            (order_id,)
+        )
+
+        order = cursor.fetchone()
+
+        if order is None:
+            raise ValueError("Order not found.")
+
+        amount = order[0]
+        current_status = order[1]
+
+        cursor.execute(
+            """
+            SELECT PaymentID
+            FROM payment
+            WHERE OrderID = %s
+            """,
+            (order_id,)
+        )
+
+        if cursor.fetchone():
+            raise ValueError(
+                "A payment has already been recorded for this order."
+            )
+
+        cursor.execute(
+            """
+            INSERT INTO payment
+            (OrderID, Amount, Method, PaymentDate, PaymentStatus)
+            VALUES (%s, %s, %s, CURRENT_TIMESTAMP, %s)
+            """,
+            (order_id, amount, method, "Paid")
+        )
+
+        if current_status == "Pending":
+
+            cursor.execute(
+                """
+                UPDATE orders
                 SET OrderStatus = %s
                 WHERE OrderID = %s
-                /* UPDATE orders */
                 """,
                 ("Processing", order_id)
             )
 
         connection.commit()
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    else:
         return True
 
-    except Error as e:
-        print(f"Error recording payment: {e}")
-        connection.rollback()
-        return False
-
     finally:
-        close_connection(connection, cursor)
+        if cursor:
+            cursor.close()
 
-def get_all_customers():
-    """Get all customers for the order form."""
-    connection = get_connection()
-
-    if connection is None:
-        return None
-
-    cursor = None
-
-    try:
-        cursor = connection.cursor()
-        cursor.execute(
-            """
-            SELECT CustomerID, FirstName, LastName
-            FROM Customer
-            ORDER BY CustomerID
-            """
-        )
-        return cursor.fetchall()
-
-    except Error as e:
-        print(f"Error getting customers: {e}")
-        return None
-
-    finally:
-        close_connection(connection, cursor)
+        connection.close()
