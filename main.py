@@ -1,18 +1,17 @@
 
-from product_operations import (
-    get_all_products,
-    search_products,
-    get_product_by_id,
-    add_products,
-    delete_product
-)
-
 from order_operations import (
     create_order,
     get_all_orders,
     get_order_details,
+    record_payment,
     update_order_status,
-    record_payment
+)
+from product_operations import (
+    add_products,
+    delete_product,
+    get_all_products,
+    get_product_by_id,
+    search_products,
 )
 
 
