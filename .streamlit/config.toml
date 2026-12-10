@@ -1,0 +1,5 @@
+# force light mode, otherwise dark mode makes the text unreadable on the orange background
+[theme]
+base = "light"
+primaryColor = "#e68a00"
+textColor = "#232f3e"
