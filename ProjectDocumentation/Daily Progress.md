@@ -479,6 +479,119 @@
 
 ---
 
+# 📅 Week 6 – Software Security, Database Reliability, Error Handling and Integration Testing
+
+## 👨‍💻 Haroon Afridi – Database Management and Application Development
+
+**✅ Work Completed**
+- Continued working on the Online Store Management System using Python, Streamlit and MySQL.
+- Reviewed the database connection configuration and checked how database credentials are loaded through environment variables using `.env`.
+- Improved the `.gitignore` file to exclude environment files, virtual environments, Python cache files and testing/linting cache folders.
+- Reviewed input validation and database constraints to ensure that invalid data is handled appropriately.
+- Checked database resource management to ensure that cursors and connections are closed after operations.
+- Ran the complete test suite using `python -m pytest -q`, with all **108 tests passing**.
+- Ran Ruff and confirmed that **All checks passed!**
+- Checked package dependencies using `python -m pip check`, which reported no broken requirements.
+
+**⚠️ Problems Faced**
+- Needed to review the database configuration to ensure that credentials were not stored directly in source code.
+- Maintaining consistency between application validation and database constraints required careful checking.
+- Needed to ensure that code-quality and security improvements did not affect existing application functionality.
+
+**🎯 Next Steps**
+- Continue reviewing and aligning the database creation script with the current application.
+- Review database error handling and transaction behaviour.
+- Support integration testing of the database and application modules.
+
+
+---
+
+## 👨‍💻 Pradeep Sapkota – Product Module and Backend
+
+**✅ Work Completed**
+- Continued reviewing the Product module and its connection with the MySQL database.
+- Reviewed existing product management operations, including adding, searching, retrieving and deleting products.
+- Checked product input validation and its relationship with database constraints.
+- Reviewed how product deletion interacts with existing order-item records and database foreign-key restrictions.
+- Supported the review of backend reliability and consistency between product and stock management.
+
+**⚠️ Problems Faced**
+- Product operations depend on correct validation and database constraints.
+- Deleting products that are already connected to order records requires careful handling.
+- Product and stock operations must maintain consistent information in the database.
+
+
+**🎯 Next Steps**
+- Continue reviewing product CRUD operations and database error handling.
+- Support integration testing between product and stock management.
+
+
+---
+
+## 👨‍💻 Poshan Oli – Order Module
+
+**✅ Work Completed**
+- Continued reviewing the Order module and its existing database operations.
+- Reviewed order creation and the relationships between customers, products and order items.
+- Reviewed stock availability checks during order creation.
+- Reviewed transaction handling to understand how order creation and stock updates are committed or rolled back together.
+- Reviewed order deletion and the restoration of product stock when an eligible order is deleted.
+
+
+**⚠️ Problems Faced**
+- Order creation depends on valid customer, product and stock information.
+- Stock quantities must remain consistent when orders are created or deleted.
+- Order status changes need to follow the application's permitted workflow.
+
+
+**🎯 Next Steps**
+- Continue reviewing order creation and order status management.
+- Support integration testing between order, product and stock operations.
+
+
+---
+
+## 👨‍💻 Lamyae Echaoui – Testing, Documentation and Collaboration
+
+**✅ Work Completed**
+- Continued reviewing the project documentation and existing project requirements.
+- Supported the organisation of testing and code-review activities.
+- Reviewed GitHub updates and the importance of maintaining a clear record of project changes.
+- Participated in discussions about integration testing and the remaining project improvements.
+
+**⚠️ Problems Faced**
+- Documentation needs regular updates to reflect changes in the application.
+- Testing different modules together requires coordination between team members.
+- Database and application changes need to be reviewed before integration.
+
+
+**🎯 Next Steps**
+- Continue updating the README and project documentation.
+- Review the project requirements against the current application.
+- Support integration testing and final debugging.
+
+
+---
+
+## 📌 Week 6 – Team Summary
+
+- Reviewed database connection configuration and the use of environment variables for credentials.
+- Improved `.gitignore` to exclude environment files, virtual environments and temporary cache files.
+- Reviewed parameterized SQL queries and input validation for safer database operations.
+- Reviewed database constraints and relationships between application tables.
+- Reviewed transaction handling using `commit()` and `rollback()`.
+- Reviewed database resource management and error handling.
+- Continued reviewing Product, Order, Stock and Payment operations.
+- Checked the relationship between product management and stock management.
+- Reviewed order creation, order status transitions and payment handling.
+- Ran the complete pytest suite, with all **108 tests passing**.
+- Ran Ruff successfully, with **All checks passed!**
+- Checked installed package dependencies, with no broken requirements reported.
+
+**Overall Result:** Week 6 focused on improving the security, reliability and maintainability of the Online Store Management System. The team reviewed database configuration, parameterized SQL queries, input validation, database constraints, transaction management and error handling. Product, Order, Stock and Payment operations were also reviewed to improve consistency between application modules. All 108 automated tests passed, Ruff reported no code-quality issues, and the dependency check found no broken requirements. Further work remains on aligning the database creation script with the current application and continuing integration testing.
+
+---
+
 ## 📈 Overall Project Progress
 
 | Week | Main Activity | Status |
@@ -488,10 +601,11 @@
 | Week 3 | Database integration, application development and testing | Completed |
 | Week 4 | OOP requirement and application improvements | Completed |
 | Week 5 | Validation testing and software quality improvement | Completed |
-| Week 6 | Further testing and error handling | Upcoming |
-| Week 7 | Documentation and improvements | Upcoming |
-| Week 8 | Final testing and presentation | Upcoming |
+| Week 6 | Software security, database reliability and error handling | Completed |
+| Week 7 | Documentation and application improvements | Completed |
+| Week 8 | Final testing and presentation | Completed |
+
 
 ---
 ---
-# To be Continued...
+#    End of Work
