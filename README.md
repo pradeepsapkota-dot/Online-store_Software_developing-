@@ -2,15 +2,15 @@
 
 ## 1. Project Overview
 
-The Online Store Management System is a Python application developed to help store administrators manage products, stock, customers, orders, and payments.
+The Online Store Management System is a Python application developed to help store administrators manage products, stock, customers, orders and payments.
 
 The application uses Streamlit for its user interface and MySQL for database management.
 
 ## 2. Main Features
 
-- **Product Management:** View, search, add, and delete products.
+- **Product Management:** View, search, add and delete products.
 - **Stock Management:** Increase stock quantities for existing products.
-- **Order Management:** Create orders, view order details, update order status, and delete eligible unpaid orders.
+- **Order Management:** Create orders, view order details, update order status and delete eligible unpaid orders.
 - **Payment Management:** Record payments and view payment details.
 - **Data Validation:** Validate user input before processing operations.
 - **Database Transactions:** Use commit and rollback to maintain database consistency.
@@ -24,6 +24,7 @@ The application uses Streamlit for its user interface and MySQL for database man
 - MySQL Connector/Python
 - Python-dotenv
 - Pytest
+- Ruff
 - Git and GitHub
 
 ## 4. Project Structure
@@ -41,14 +42,15 @@ python_mysql/
 │   ├── Project Plan.md
 │   ├── Week 1 Detailed Progress Report.md
 │   ├── Week 2 Detailed Progress Report.md
-│   └── Week 3 Detailed Progress Report.md
-│   └── Week 4 Detailed Progress Report.md
-│   └── Week 5 Detailed Progress Report.md
+│   ├── Week 3 Detailed Progress Report.md
+│   ├── Week 4 Detailed Progress Report.md
+│   ├── Week 5 Detailed Progress Report.md
+│   └── Week 6 Detailed Progress Report.md
 │
 ├── tests/
 │   ├── test_order_operations.py
 │   ├── test_product_operations.py
-│   └── test_stock_operations.py
+│   ├── test_stock_operations.py
 │   └── test_validation.py
 │
 ├── app.py
@@ -59,7 +61,7 @@ python_mysql/
 ├── stock_operations.py
 ├── validation.py
 ├── requirements.txt
-├── readme.md
+├── README.md
 └── .gitignore
 ```
 
@@ -67,7 +69,7 @@ python_mysql/
 
 ### Requirements
 
-- Python installed on your computer
+- Python
 - MySQL Server
 - MySQL Workbench (recommended)
 
@@ -77,16 +79,14 @@ Clone the repository or download the project files and open the project folder i
 
 ### Step 2: Create a virtual environment
 
-Open the terminal in the project folder and run:
-
 ```powershell
 python -m venv .venv
 ```
 
-Activate it:
+Activate it using PowerShell:
 
 ```powershell
-.venv\Scripts\Activate
+.venv\Scripts\Activate.ps1
 ```
 
 ### Step 3: Install dependencies
@@ -95,37 +95,37 @@ Activate it:
 pip install -r requirements.txt
 ```
 
-### Step 4: Set up the database
+### Step 4: Configure the database
 
-1. Open MySQL Workbench.
-2. Open `Database/Ecommerce.sql`.
-3. Execute the SQL script to create the database tables and sample data.
+The application connects to the `ecommerce_storedb` MySQL database.
 
-The database contains five main tables:
+The database must contain these five tables:
 
-- **Customer:** Stores customer information.
-- **Product:** Stores product details and stock quantities.
+- **customer:** Stores customer information.
+- **product:** Stores product details and stock quantities.
 - **orders:** Stores customer orders and their status.
-- **OrderItem:** Stores the products and quantities included in each order.
-- **Payment:** Stores payment information.
+- **orderitem:** Stores products and quantities included in each order.
+- **payment:** Stores payment information.
+
+**Database setup note:** The current `Database/Ecommerce.sql` script has not yet been verified as compatible with the live application schema. It should be updated and tested before being used to create a fresh database.
 
 ### Step 5: Configure the database password
 
 Create a `.env` file in the project root directory.
 
-Add your MySQL password:
+Add:
 
 ```env
 MYSQL_PASSWORD=your_mysql_password
 ```
 
-Replace `your_mysql_password` with your own MySQL password.
+Replace the example value with your own MySQL password.
 
 Keep `.env` private and do not upload it to GitHub.
 
 ## 6. Run the Application
 
-With the virtual environment activated, run:
+With the virtual environment activated, execute:
 
 ```powershell
 python -m streamlit run app.py
@@ -135,23 +135,27 @@ Streamlit will open the application in your web browser.
 
 ## 7. Run Tests
 
-To run the automated tests, execute:
+To run the automated tests:
 
 ```powershell
 python -m pytest -v
 ```
 
-### Test Results
+The latest verified test result is:
 
-The project currently has **28 passing tests** covering:
+**108 passed**
 
-- Order operations
-- Product operations
-- Stock management
-- Input validation
-- Database error handling and rollback
+The tests cover order operations, product operations, stock management, input validation and database error handling.
 
-Latest recorded test result: **28 passed**.
+To check code quality using Ruff:
+
+```powershell
+ruff check .
+```
+
+Latest verified result:
+
+**All checks passed!**
 
 ## 8. Project Documentation
 
@@ -163,7 +167,8 @@ Additional project documents are available in the `ProjectDocumentation` folder:
 - Week 2 Detailed Progress Report
 - Week 3 Detailed Progress Report
 - Week 4 Detailed Progress Report
-
+- Week 5 Detailed Progress Report
+- Week 6 Detailed Progress Report
 
 Application screenshots are available in the `ApplicationScreenshots` folder.
 
@@ -173,4 +178,3 @@ Application screenshots are available in the `ApplicationScreenshots` folder.
 - Pradeep Sapkota
 - Poshan Oli
 - Lamyae Echaoui
-
