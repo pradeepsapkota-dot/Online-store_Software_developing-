@@ -4,6 +4,7 @@ import pytest
 
 from validation import (
     validate_order,
+    validate_order_id,
     validate_order_status,
     validate_payment,
     validate_product,
@@ -128,7 +129,7 @@ def test_validate_order_invalid_data(customer_id, items):
 
 @pytest.mark.parametrize(
     "status",
-    ["Pending", "Processing", "Shipped", "Delivered"],
+    ["Pending", "Processing", "Shipped", "Delivered", "Cancelled"],
 )
 def test_validate_order_status_valid(status):
     assert validate_order_status(status) == status
@@ -136,7 +137,7 @@ def test_validate_order_status_valid(status):
 
 @pytest.mark.parametrize(
     "status",
-    ["Cancelled", "Completed", "pending", "", None],
+    ["Completed", "pending", "Refunded", "", None],
 )
 def test_validate_order_status_invalid(status):
     with pytest.raises(ValueError):
@@ -198,3 +199,19 @@ def test_validate_search_keyword_valid(keyword, expected):
 def test_validate_search_keyword_invalid(keyword):
     with pytest.raises(ValueError):
         validate_search_keyword(keyword)
+
+
+# --------------------------------------------------
+# Test validate_order_id()
+# --------------------------------------------------
+
+@pytest.mark.parametrize("order_id", [1, 25, 999999])
+def test_validate_order_id_valid(order_id):
+    assert validate_order_id(order_id) == order_id
+
+
+@pytest.mark.parametrize("order_id", [0, -1, "1", None, 1.0, True])
+def test_validate_order_id_invalid(order_id):
+    with pytest.raises(ValueError, match="Order ID"):
+        validate_order_id(order_id)
+
